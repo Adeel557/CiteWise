@@ -1,12 +1,12 @@
-# main.py — Entry point for Document Butler API.
+# main.py — Entry point for the CiteWise API.
 # Creates the FastAPI app, handles startup/shutdown, includes all routes.
 #
-# Run:
-#   cd lecture_18_document_butler/backend
-#   uvicorn main:app --reload --port 8001
+# Run from the backend/ directory (relative paths such as .env, uploads,
+# markdown_files, and qdrant_data are resolved from the working directory):
+#   cd backend
+#   .\venv\Scripts\python.exe -m uvicorn main:app --reload --port 8001
 #
-# Frontend:
-#   Open lecture_18_document_butler/frontend/index.html in your browser
+# Frontend: start the Next.js app in ../frontend (see ../README.md).
 
 import logging
 from contextlib import asynccontextmanager
@@ -35,8 +35,16 @@ async def lifespan(app: FastAPI):
     logger.info("Loading embedding model...")
     app_state["embeddings"] = get_embeddings(settings.embedding_provider)
 
-    logger.info("Connecting to Qdrant...")
-    app_state["qdrant_client"] = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key)
+    if settings.qdrant_url:
+        logger.info("Connecting to remote Qdrant...")
+        app_state["qdrant_client"] = QdrantClient(
+            url=settings.qdrant_url,
+            api_key=settings.qdrant_api_key,
+        )
+    else:
+        logger.info(f"Using embedded local Qdrant at '{settings.qdrant_local_path}'...")
+        Path(settings.qdrant_local_path).mkdir(parents=True, exist_ok=True)
+        app_state["qdrant_client"] = QdrantClient(path=settings.qdrant_local_path)
 
     logger.info("Connecting to LLM (via Groq API)...")
     app_state["llm"] = ChatOpenAI(
@@ -46,15 +54,18 @@ async def lifespan(app: FastAPI):
         base_url="https://api.groq.com/openai/v1"
     )
 
-    logger.info("Document Butler ready.")
+    logger.info("CiteWise ready.")
     yield
 
+    client = app_state.get("qdrant_client")
+    if client is not None:
+        client.close()
     app_state.clear()
     logger.info("Server shut down.")
 
 
 app = FastAPI(
-    title       = "Document Butler — Lecture 18",
+    title       = "CiteWise API",
     description = "Upload files → Ask questions → See exact citations → Open file viewer",
     version     = "2.0.0",
     lifespan    = lifespan,

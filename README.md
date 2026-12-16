@@ -1,71 +1,184 @@
-# 📚 Document Butler: RAG AI Platform
+# CiteWise — AI Document Analyst
 
-A fully functional Retrieval-Augmented Generation (RAG) web application built with Python, FastAPI, and Next.js. Designed to provide a seamless document interaction experience for users, complete with file uploading, question answering with citations, and an integrated document viewer.
+CiteWise is a Retrieval-Augmented Generation (RAG) workspace that turns your documents into grounded answers with exact, verifiable citations. Upload PDFs, Word documents, Markdown, CSV, or text files, ask questions in plain language, and open any cited passage directly in an in-app document viewer.
 
-## 🚀 Features
+## Features
 
-### Core Platform
-- **Document Processing**: Upload your files (PDF, DOCX, Markdown) and have them automatically chunked and vectorized.
-- **Intelligent Q&A**: Ask context-aware questions based on your uploaded documents using state-of-the-art LLMs.
-- **Exact Citations**: Quickly verify facts with exact source citations linking to the corresponding documents.
-- **In-Browser File Viewer**: View your source materials side-by-side with your chat without leaving the application.
+- **Document library**: Upload and manage PDF, DOCX, MD, MARKDOWN, CSV, and TXT files (up to 50 MB each by default) with search, type filters, sorting, and grid/list views.
+- **Grounded Q&A**: Streaming answers backed by retrieved passages using your choice of search depth (1–20 sources).
+- **Exact citations**: Every answer lists its sources with page numbers and match scores; clicking one opens the exact passage with highlights in the viewer.
+- **Document viewer**: Sanitized Markdown rendering with page breaks, plus an Original tab for inline PDF preview and download/open links for other file types.
+- **Dashboard & responsive UI**: Real library statistics, quick prompts, recent documents, light/dark themes, and a mobile-friendly app shell.
 
-## 🛠️ Tech Stack
-- **Backend**: Python, FastAPI
-- **AI Framework**: LangChain
-- **Vector Database**: Qdrant Cloud
-- **Frontend**: Next.js, React, Tailwind CSS
-- **Models**: Groq / OpenAI (LLM), HuggingFace (Embeddings)
+## Architecture
 
-## 💻 Local Setup & Installation
-
-### 1. Clone the repository
-```bash
-git clone https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git
-cd YOUR_REPO_NAME
+```
+Document_Butler-RAG/
+├── backend/                    FastAPI RAG API (Python)
+│   ├── main.py                 App entry point, lifespan, CORS, startup checks
+│   ├── app/
+│   │   ├── api.py              Endpoint logic (upload, query, documents, files)
+│   │   ├── routes.py           Route registrations
+│   │   ├── rag_service.py      Chunking, indexing, retrieval, streaming, deletion
+│   │   ├── file_loader.py      PDF/DOCX/MD/CSV/TXT loaders
+│   │   ├── markdown_generator.py  Markdown + page markers for the viewer
+│   │   ├── models.py           Pydantic request/response models
+│   │   └── config.py           Environment-based settings (pydantic-settings)
+│   ├── requirements.txt
+│   ├── .env.example            Backend environment template
+│   ├── uploads/                Local originals (git-ignored)
+│   ├── markdown_files/         Generated markdown (git-ignored)
+│   └── qdrant_data/            Embedded Qdrant storage (git-ignored)
+└── frontend/                   Next.js 16 App Router UI (TypeScript, React 19)
+    ├── app/
+    │   ├── layout.tsx          Root layout, Geist fonts, theme boot script
+    │   ├── (workspace)/        App shell routes: /, /library, /chat
+    │   ├── error.tsx           Route error boundary
+    │   └── not-found.tsx       404 page
+    ├── components/             Chat, viewer, library, dashboard, layout, UI
+    ├── lib/                    API client, sanitizer, markdown, highlight, hooks
+    ├── tests/                  Sanitizer/markdown regression tests
+    └── .env.example            Frontend environment template
 ```
 
-### 2. Backend Setup
-Make sure you have Python installed. Navigate to the backend directory:
+**Backend stack:** FastAPI, LangChain, Qdrant (embedded local by default; remote Qdrant optional), HuggingFace `sentence-transformers` embeddings (default `all-MiniLM-L6-v2`, 384-dim), and Groq's OpenAI-compatible chat API.
+
+**Frontend stack:** Next.js 16, React 19, Tailwind CSS v4, `marked` for Markdown, and DOMPurify for HTML sanitization. The browser calls the backend directly using `NEXT_PUBLIC_API_URL`; streaming answers use Server-Sent Events from `POST /query/stream`.
+
+**Storage and data flow:**
+1. Uploaded files are temporarily processed, then the original is saved in `backend/uploads/{doc_id}.{ext}` and extracted markdown in `backend/markdown_files/{doc_id}.md`.
+2. Chunks and embeddings are stored in the Qdrant collection (`document_butler` by default) — embedded on disk in `backend/qdrant_data/` unless `QDRANT_URL` is set.
+3. Questions retrieve the top `top_k` chunks, stream citations first, then stream the LLM answer. Deleting a document removes its chunks (local files remain on disk and can be cleaned up separately).
+
+## Prerequisites
+
+- Python 3.10+ (tested with a local virtual environment in `backend/venv`)
+- Node.js 20+ and npm
+- A Groq API key (https://console.groq.com) for the chat model
+
+## Backend setup
+
+Run backend commands from the `backend/` directory. Paths such as `.env`, `uploads`, `markdown_files`, and `qdrant_data` are resolved relative to the current working directory, so starting the server from the repository root will not pick up `backend/.env`.
+
 ```bash
-cd backend-20260601T124647Z-3-001/backend
+cd backend
 python -m venv venv
-# On Windows
+
+# Windows (PowerShell)
 .\venv\Scripts\Activate.ps1
-# On macOS/Linux
+# macOS/Linux
 source venv/bin/activate
+
 pip install -r requirements.txt
 ```
 
-### 3. Configure Environment Variables
-Create a `.env` file in the backend directory and add your Qdrant and AI credentials:
+Create `backend/.env` from the template and add your Groq API key:
+
+```bash
+# Windows
+copy .env.example .env
+# macOS/Linux
+cp .env.example .env
+```
+
 ```env
-OPENAI_API_KEY=your_api_key_here
-QDRANT_URL=your_qdrant_cluster_url
-QDRANT_API_KEY=your_qdrant_api_key
-QDRANT_COLLECTION=document_butler
+# Required: Groq API key (ChatOpenAI uses Groq's OpenAI-compatible endpoint)
+OPENAI_API_KEY=your_groq_api_key_here
+
+# Chat model hosted by Groq
+LLM_MODEL=openai/gpt-oss-20b
+
+# Embeddings: "huggingface" (local/free, 384-dim) or "openai" (reuses OPENAI_API_KEY)
 EMBEDDING_PROVIDER=huggingface
-LLM_MODEL=llama3-8b-8192
+
+# Qdrant collection name
+QDRANT_COLLECTION=document_butler
+
+# --- Vector database: choose ONE mode ---
+# Mode 1 (default): embedded local Qdrant — leave QDRANT_URL and QDRANT_API_KEY unset.
+# Data is stored on disk at QDRANT_LOCAL_PATH (default: ./qdrant_data relative to backend/).
+# QDRANT_LOCAL_PATH=qdrant_data
+
+# Mode 2: remote Qdrant server / Qdrant Cloud — set these to use remote mode instead.
+# QDRANT_URL=https://your-cluster-url.cloud.qdrant.io:6333
+# QDRANT_API_KEY=your_qdrant_api_key_here
+
+# Optional upload limit in MB (default 50; keep in mind the frontend UI also validates 50 MB)
+# MAX_UPLOAD_SIZE_MB=50
 ```
 
-### 4. Start the Backend Server
-Run the following command to start the FastAPI server on port 8001:
+The first startup downloads/caches the HuggingFace embedding model, which can take a moment.
+
+Start the API (port 8001):
+
 ```bash
+# From the backend/ directory
 uvicorn main:app --reload --port 8001
+# or, using the project virtual environment directly on Windows
+.\venv\Scripts\python.exe -m uvicorn main:app --reload --port 8001
 ```
 
-### 5. Frontend Setup
-Navigate to the frontend directory:
+- Health check: http://localhost:8001/health
+- Interactive API docs: http://localhost:8001/docs
+
+### API endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/health` | Backend status, embedding provider, collection |
+| `POST` | `/upload` | Upload and index one or more supported files |
+| `POST` | `/query` | Non-streaming question answering with references |
+| `POST` | `/query/stream` | Streaming SSE answer (`citations`, `token`, `done`, `error`) |
+| `GET` | `/documents` | List indexed documents with chunk/page counts |
+| `DELETE` | `/documents/{doc_id}` | Delete a document's chunks |
+| `GET` | `/files/{doc_id}/markdown` | Extracted markdown for the viewer |
+| `GET` | `/files/{doc_id}/original` | Original uploaded file (inline) |
+
+## Frontend setup
+
 ```bash
-cd frontend-next-20260601T124715Z-3-001/frontend-next
+cd frontend
 npm install
 ```
 
-### 6. Start the Frontend Server
-Run the following command to start the Next.js development server:
+Copy `frontend/.env.example` to `frontend/.env.local` and set the backend URL:
+
+```env
+# Base URL of the CiteWise FastAPI backend (defaults to http://localhost:8001)
+NEXT_PUBLIC_API_URL=http://localhost:8001
+```
+
+`NEXT_PUBLIC_*` values are inlined at build time — set the production value before running `npm run build`.
+
+Start the development server (port 3000):
+
 ```bash
 npm run dev
 ```
 
-### 7. View the App
-Visit [http://localhost:3000](http://localhost:3000) in your browser to start chatting with your documents!
+Open http://localhost:3000. Routes:
+
+- `/` — Dashboard (stats, quick ask, recent documents)
+- `/library` — Document library and upload/delete management
+- `/chat` — Ask questions, view streaming answers and citations; supports deep links such as `/chat?q=your%20question`
+
+### Production build
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm test
+npm run build
+npm run start
+```
+
+**Production HTTPS:** serve both the frontend and backend over HTTPS. Set `NEXT_PUBLIC_API_URL` to your `https://` API origin (for example `https://api.example.com`) before `npm run build`; if the frontend is served over HTTPS while the API URL is `http://`, browsers will block API requests and inline PDF previews as mixed content.
+
+Note for public deployments: the backend currently ships with open CORS (`allow_origins=["*"]`) and no authentication. Restrict CORS and put authentication/rate limiting in front of the API before exposing it publicly.
+
+## Data and security notes
+
+- Never commit `backend/.env` or any real API keys. Only `.env.example` templates are tracked.
+- Uploaded documents (`backend/uploads/`), generated markdown (`backend/markdown_files/`), temporary uploads (`backend/uploads_tmp/`), the local Qdrant database (`qdrant_data/`), virtual environments, `node_modules/`, and build output are git-ignored.
+- Markdown from AI answers and uploaded documents is sanitized before rendering. The existing local upload directories were untracked from Git, but they may still exist in earlier commit history — see the repository history before pushing publicly.
+- Chat scope is honest about current backend capabilities: questions search across **all** indexed documents. Chat history is kept in the browser for the current session only.

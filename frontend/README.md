@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CiteWise Frontend
 
-## Getting Started
+Next.js 16 (App Router) frontend for **CiteWise**, a document RAG workspace with grounded answers, citations, and an in-app document viewer. See the repository root `README.md` for full-stack architecture and backend setup.
 
-First, run the development server:
+## Tech stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- Next.js 16 + React 19 + TypeScript
+- Tailwind CSS v4
+- `marked` for Markdown rendering and `dompurify` for HTML sanitization
+- `lucide-react` icons, `geist` fonts
+- Node's built-in test runner with `tsx` + `jsdom` for sanitizer regression tests
+
+## Structure
+
+```
+app/
+├── layout.tsx            Root layout, metadata, Geist fonts, theme boot script
+├── globals.css           Design tokens, dark mode, animations, markdown styles
+├── error.tsx             Global error boundary
+├── not-found.tsx         404 page
+└── (workspace)/
+    ├── layout.tsx        WorkspaceProvider + AppShell + upload/drop overlays
+    ├── page.tsx          Dashboard (/)
+    ├── library/page.tsx  Document library (/library)
+    └── chat/page.tsx     Ask AI (/chat, supports ?q= deep links)
+components/
+├── chat/                 Chat view, composer, messages, markdown answer, sources
+├── dashboard/            Dashboard stats, quick ask, recent documents
+├── layout/               App shell (sidebar, mobile drawer, topbar, theme)
+├── library/              Library view, upload dialog, global drop overlay
+├── providers/            Workspace, theme, and toast providers
+├── ui/                   Primitives and accessible dialogs
+└── viewer/               Sources/document side panel with highlighting
+lib/
+├── api.ts                Typed backend client + SSE streaming parser
+├── markdown.ts           Shared marked configuration + sanitized rendering
+├── sanitize.ts           DOMPurify-based HTML sanitizer
+├── highlight.ts          Citation highlighting in rendered markdown
+├── types.ts              Shared TypeScript types
+├── utils.ts              Formatting and utility helpers
+└── hooks/                Health polling and sequential upload queue
+tests/
+└── sanitize.test.mjs     XSS/sanitization regression tests
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Environment variables
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Copy `.env.example` to `.env.local`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```env
+NEXT_PUBLIC_API_URL=http://localhost:8001
+```
 
-## Learn More
+- `NEXT_PUBLIC_API_URL` is the base URL of the FastAPI backend. If unset it defaults to `http://localhost:8001`.
+- It is inlined at build time, so restart/re-run the build after changing it.
+- **Production HTTPS:** set `NEXT_PUBLIC_API_URL` to an `https://` URL before `npm run build`. Serving the frontend over HTTPS while calling an `http://` API causes mixed-content errors (including blocked inline PDF previews).
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Run from the `frontend/` directory:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run dev       # Start Next.js development server on http://localhost:3000
+npm run build     # Production build
+npm run start     # Start production server
+npm run lint      # ESLint
+npx tsc --noEmit  # TypeScript check
+npm test          # Sanitizer/markdown regression tests
+```
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The backend should be running separately from the `backend/` directory on port 8001 (see root `README.md`).

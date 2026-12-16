@@ -4,7 +4,10 @@ __pycache__/
 *$py.class
 venv/
 env/
-.env
+
+# Secrets and environment files (keep committed examples)
+.env*
+!.env.example
 
 # Node
 node_modules/
@@ -21,3 +24,4 @@ Thumbs.db
 backend/uploads/
 backend/uploads_tmp/
 backend/markdown_files/
+qdrant_data/
