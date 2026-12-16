@@ -9,6 +9,7 @@
 # Frontend: start the Next.js app in ../frontend (see ../README.md).
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -29,6 +30,8 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load all shared resources once at startup."""
+    llm_api_key = settings.llm_api_key  # validate early without logging the key
+
     for d in [settings.upload_dir, settings.uploads_dir, settings.markdown_dir]:
         Path(d).mkdir(parents=True, exist_ok=True)
 
@@ -50,7 +53,7 @@ async def lifespan(app: FastAPI):
     app_state["llm"] = ChatOpenAI(
         model=settings.llm_model, 
         temperature=0, 
-        api_key=settings.openai_api_key,
+        api_key=llm_api_key,
         base_url="https://api.groq.com/openai/v1"
     )
 
@@ -71,9 +74,18 @@ app = FastAPI(
     lifespan    = lifespan,
 )
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+cors_origins = settings.cors_origin_list
+logger.info("CORS allowed origins: %s", ", ".join(cors_origins))
+app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["*"], allow_headers=["*"])
 app.include_router(router)
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8001, reload=True)
+
+    port = int(os.getenv("PORT", "8001"))
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=port,
+        reload=os.getenv("PORT") is None,
+    )

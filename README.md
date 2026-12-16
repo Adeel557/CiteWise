@@ -83,13 +83,18 @@ cp .env.example .env
 
 ```env
 # Required: Groq API key (ChatOpenAI uses Groq's OpenAI-compatible endpoint)
-OPENAI_API_KEY=your_groq_api_key_here
+# GROQ_API_KEY is preferred; OPENAI_API_KEY remains supported as a fallback.
+GROQ_API_KEY=your_groq_api_key_here
 
 # Chat model hosted by Groq
 LLM_MODEL=openai/gpt-oss-20b
 
-# Embeddings: "huggingface" (local/free, 384-dim) or "openai" (reuses OPENAI_API_KEY)
+# Embeddings: "huggingface" (local/free, 384-dim) or "openai" (reuses the Groq/OpenAI key)
 EMBEDDING_PROVIDER=huggingface
+
+# CORS: comma-separated frontend origins. Default "*" for local development.
+# CORS_ORIGINS=https://your-app.vercel.app,http://localhost:3000
+CORS_ORIGINS=*
 
 # Qdrant collection name
 QDRANT_COLLECTION=document_butler
@@ -174,7 +179,35 @@ npm run start
 
 **Production HTTPS:** serve both the frontend and backend over HTTPS. Set `NEXT_PUBLIC_API_URL` to your `https://` API origin (for example `https://api.example.com`) before `npm run build`; if the frontend is served over HTTPS while the API URL is `http://`, browsers will block API requests and inline PDF previews as mixed content.
 
-Note for public deployments: the backend currently ships with open CORS (`allow_origins=["*"]`) and no authentication. Restrict CORS and put authentication/rate limiting in front of the API before exposing it publicly.
+## Deploying the backend on Render
+
+`render.yaml` in the repository root defines a Render Blueprint for the API:
+
+- **Root directory:** `backend`
+- **Build command:** `pip install --upgrade pip && pip install -r requirements.txt`
+- **Start command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- **Health check path:** `/health`
+- **Instance plan:** Starter or higher with a persistent disk mounted at `/var/data` (size 5 GB by default in the blueprint; adjust as needed)
+
+Set these Render environment variables (never commit them):
+
+| Key | Value |
+|---|---|
+| `PYTHON_VERSION` | `3.12.8` |
+| `GROQ_API_KEY` | Your Groq API key (secret) |
+| `LLM_MODEL` | `openai/gpt-oss-20b` |
+| `EMBEDDING_PROVIDER` | `huggingface` |
+| `QDRANT_COLLECTION` | `document_butler` |
+| `QDRANT_LOCAL_PATH` | `/var/data/qdrant_data` |
+| `UPLOAD_DIR` | `/var/data/uploads_tmp` |
+| `UPLOADS_DIR` | `/var/data/uploads` |
+| `MARKDOWN_DIR` | `/var/data/markdown_files` |
+| `HF_HOME` | `/var/data/hf_cache` |
+| `CORS_ORIGINS` | Your Vercel origin, e.g. `https://your-app.vercel.app` (comma-separate multiple origins) |
+
+`PORT` is provided automatically by Render; do not set it manually. The embedded Qdrant database, uploaded originals, generated markdown, and HuggingFace model cache all live on the persistent disk under `/var/data`. Without a persistent disk, Render's filesystem is ephemeral and indexed documents/data will be lost on redeploy or restart. Embedded local Qdrant requires a single instance/process; use remote Qdrant (`QDRANT_URL`, `QDRANT_API_KEY`) if you need to scale out.
+
+For the Vercel frontend, set `NEXT_PUBLIC_API_URL=https://<your-render-service>.onrender.com` before building, and set `CORS_ORIGINS` on Render to the Vercel production URL (and any custom domain). CORS still uses `*` only if `CORS_ORIGINS` is left unset; set an explicit allowlist in production. There is no authentication in the backend yet, so add auth/rate limiting before exposing it broadly.
 
 ## Data and security notes
 

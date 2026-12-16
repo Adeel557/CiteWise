@@ -5,9 +5,16 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    # OpenAI (used with Groq's OpenAI-compatible endpoint in main.py)
-    openai_api_key: str
+    # Groq API key (used with Groq's OpenAI-compatible endpoint in main.py).
+    # GROQ_API_KEY is preferred; OPENAI_API_KEY is kept as a fallback for
+    # existing local .env files.
+    groq_api_key: str | None = None
+    openai_api_key: str | None = None
     llm_model: str = "openai/gpt-oss-20b"
+
+    # CORS: comma-separated list of allowed frontend origins.
+    # Default "*" preserves local development; set explicit origins in production.
+    cors_origins: str = "*"
 
     # Embeddings: "huggingface" (free, 384-dim) | "openai" (paid, 1536-dim)
     embedding_provider: str = "huggingface"
@@ -26,6 +33,22 @@ class Settings(BaseSettings):
     uploads_dir: str = "uploads"          # Permanent storage for original uploaded files
     markdown_dir: str = "markdown_files"  # Generated markdown file per uploaded document
     max_upload_size_mb: int = 50
+
+    @property
+    def llm_api_key(self) -> str:
+        """Return the Groq API key, raising a clear error if neither env var is set."""
+        api_key = (self.groq_api_key or "").strip() or (self.openai_api_key or "").strip()
+        if not api_key:
+            raise RuntimeError(
+                "Missing Groq API key. Set GROQ_API_KEY (or OPENAI_API_KEY) "
+                "in the environment before starting the server."
+            )
+        return api_key
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        return origins or ["*"]
 
     class Config:
         env_file = ".env"
