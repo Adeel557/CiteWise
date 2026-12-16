@@ -3,6 +3,7 @@ import type {
   DocumentListResponse,
   FileContentResponse,
   HealthResponse,
+  QueryResponse,
   StreamEvent,
   UploadResponse,
 } from '@/lib/types';
@@ -10,6 +11,12 @@ import type {
 export const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8001'
 ).replace(/\/$/, '');
+
+// Keep SSE streaming for local development; remote deployments (e.g. via a
+// Cloudflare Quick Tunnel) use the non-streaming /query endpoint instead.
+export const USE_STREAMING = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(
+  API_BASE,
+);
 
 async function errorMessage(res: Response): Promise<string> {
   try {
@@ -57,6 +64,23 @@ export function getMarkdown(docId: string): Promise<FileContentResponse> {
 
 export function originalFileUrl(docId: string): string {
   return `${API_BASE}/files/${encodeURIComponent(docId)}/original`;
+}
+
+/**
+ * Non-streaming RAG query. Returns the complete answer and citations in one
+ * JSON response (used when SSE is unavailable through a tunnel/proxy).
+ */
+export function queryDocuments(
+  question: string,
+  topK: number,
+  signal?: AbortSignal,
+): Promise<QueryResponse> {
+  return request<QueryResponse>('/query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, top_k: topK }),
+    signal,
+  });
 }
 
 /**

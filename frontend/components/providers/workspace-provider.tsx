@@ -14,7 +14,9 @@ import {
   deleteDocument,
   getDocuments,
   getMarkdown,
+  queryDocuments,
   streamQuery,
+  USE_STREAMING,
 } from '@/lib/api';
 import type {
   ChatMessage,
@@ -298,20 +300,29 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       abortRef.current = controller;
 
       try {
-        for await (const event of streamQuery(trimmed, topK, controller.signal)) {
-          if (event.type === 'citations') {
-            setPhase('generating');
-            updateAssistant(assistantId, msg => ({ ...msg, citations: event.data }));
-          } else if (event.type === 'token') {
-            setPhase('generating');
-            updateAssistant(assistantId, msg => ({
-              ...msg,
-              content: msg.content + event.content,
-            }));
-          } else if (event.type === 'error') {
-            updateAssistant(assistantId, msg => ({ ...msg, error: event.message }));
-            toast(event.message, 'error');
+        if (USE_STREAMING) {
+          for await (const event of streamQuery(trimmed, topK, controller.signal)) {
+            if (event.type === 'citations') {
+              setPhase('generating');
+              updateAssistant(assistantId, msg => ({ ...msg, citations: event.data }));
+            } else if (event.type === 'token') {
+              setPhase('generating');
+              updateAssistant(assistantId, msg => ({
+                ...msg,
+                content: msg.content + event.content,
+              }));
+            } else if (event.type === 'error') {
+              updateAssistant(assistantId, msg => ({ ...msg, error: event.message }));
+              toast(event.message, 'error');
+            }
           }
+        } else {
+          const response = await queryDocuments(trimmed, topK, controller.signal);
+          updateAssistant(assistantId, msg => ({
+            ...msg,
+            citations: response.references ?? [],
+            content: response.answer ?? '',
+          }));
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {

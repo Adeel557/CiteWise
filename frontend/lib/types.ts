@@ -74,6 +74,11 @@ export type StreamEvent =
   | { type: 'done' }
   | { type: 'error'; message: string };
 
+export interface QueryResponse {
+  answer: string;
+  references: Citation[];
+}
+
 export type ChatRole = 'user' | 'assistant';
 
 export interface ChatMessage {
